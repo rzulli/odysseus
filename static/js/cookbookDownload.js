@@ -104,7 +104,12 @@ function _missingGgufCommand(model) {
 export function _buildDownloadCmd(model, backend) {
   let cmd = '';
   if (backend === 'ollama') {
-    cmd = `ollama pull ${model.name.split('/').pop().toLowerCase()}`;
+    const ollamaName = model.name.split('/').pop().toLowerCase().replace(/[-_]gguf$/i, '');
+    if (_isWindows()) {
+      cmd = `$env:OLLAMA_HOST='127.0.0.1:11434'; if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { Write-Error 'Ollama not found. Install it first.'; exit 1 }; if (-not (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/tags -TimeoutSec 2 -ErrorAction SilentlyContinue)) { Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden }; Start-Sleep -Seconds 2; ollama pull ${ollamaName}`;
+    } else {
+      cmd = `ollama serve &>/dev/null & sleep 2 && ollama pull ${ollamaName} && wait`;
+    }
   } else {
     const ggufSource = _ggufDownloadSource(model, backend);
     if (backend === 'llamacpp' && !ggufSource) {

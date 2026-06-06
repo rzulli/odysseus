@@ -10,6 +10,8 @@ import json
 import logging
 from typing import Optional
 
+from fastapi import HTTPException
+
 logger = logging.getLogger(__name__)
 
 SKILL_EXTRACT_PROMPT = (
@@ -102,16 +104,23 @@ async def maybe_extract_skill(
             "[skill-extract] calling LLM (endpoint=%s, ctx=%d msgs, timeout=30s)",
             endpoint_url, len(recent),
         )
-        response = await llm_call_async(
-            endpoint_url,
-            model,
-            [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": f"Conversation:\n{conversation}"},
-            ],
-            headers=headers,
-            timeout=30,
-        )
+        try:
+            response = await llm_call_async(
+                endpoint_url,
+                model,
+                [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": f"Conversation:\n{conversation}"},
+                ],
+                headers=headers,
+                timeout=30,
+            )
+        except HTTPException as e:
+            logger.warning("[skill-extract] skipped due to LLM error: %s", getattr(e, "detail", str(e)))
+            return None
+        except Exception as e:
+            logger.warning("[skill-extract] skipped due to unexpected LLM error: %s", e)
+            return None
         logger.debug(
             "[skill-extract] LLM returned in %.1fs (len=%d, head=%r)",
             _time.monotonic() - _t0, len(response or ""), (response or "")[:80],

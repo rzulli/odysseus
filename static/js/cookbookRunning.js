@@ -17,6 +17,17 @@ function _statusLabel(status, type) {
   return status || '';
 }
 
+function _toastTaskFailure(task, kind, snapshot) {
+  try {
+    const name = task?.name || task?.model || task?.repoId || 'Cookbook task';
+    const tail = (snapshot || '').trim().split('\n').slice(-4).join(' | ').trim();
+    const msg = tail
+      ? `${name} ${kind}: ${tail.slice(0, 240)}`
+      : `${name} ${kind}: no output captured`;
+    uiModule.showToast(msg, 7000);
+  } catch (_) {}
+}
+
 // Single source of truth for what a task's status badge shows + its style class.
 // Crucially, a serve task that's still coming up shows its live phase
 // ("loading 45%", "warming up", …) rather than the generic "running" — they're
@@ -140,6 +151,16 @@ function _nextAvailablePort() {
   let port = 8000;
   while (usedPorts.has(port)) port++;
   return String(port);
+}
+
+function _sameCookbookHost(task, host) {
+  return (task.remoteHost || '') === host;
+}
+
+function _isCookbookTaskClearable(task) {
+  // "Clear finished" should remove terminal cards, not downloads still waiting
+  // in the queue. Keep ready/running servers visible too.
+  return !!task?.status && !['running', 'queued', 'ready'].includes(task.status);
 }
 
 // ── Endpoint cleanup ──
@@ -1279,8 +1300,10 @@ export function _renderRunningTab() {
       const host = btn.dataset.clearServer;
       if (!await window.styledConfirm(`Clear finished tasks on ${_serverName(host)}?`, { confirmText: 'Clear' })) return;
       const allTasks = _loadTasks();
-      const toRemove = allTasks.filter(t => (t.remoteHost || '') === host && t.status !== 'running');
-      const remaining = allTasks.filter(t => (t.remoteHost || '') !== host || t.status === 'running');
+      const toRemove = allTasks.filter(t =>
+        _sameCookbookHost(t, host) && _isCookbookTaskClearable(t));
+      const remaining = allTasks.filter(t =>
+        !_sameCookbookHost(t, host) || !_isCookbookTaskClearable(t));
       _saveTasks(remaining);
       // Fade/slide each finished card out (same exit as the per-card clear)
       // instead of yanking them instantly.
@@ -1927,6 +1950,7 @@ async function _reconnectTask(el, task) {
             el.appendChild(diagEl);
           }
           _showDiagnosis(el, diag, lastOutput);
+          _toastTaskFailure(task, 'errored', lastOutput);
           _updateTask(task.sessionId, { status: 'error' });
           el.dataset.status = 'error';
           const badge = el.querySelector('.cookbook-task-status');
@@ -1935,6 +1959,7 @@ async function _reconnectTask(el, task) {
         } else {
           const looksSuccessful = !lastOutput.includes('DOWNLOAD_FAILED') && (lastOutput.includes('DONE') || lastOutput.includes('100%') || lastOutput.includes('Application startup complete') || lastOutput.includes('/snapshots/') || lastOutput.includes('Download complete') || lastOutput.includes('DOWNLOAD_OK'));
           if (!lastOutput.trim() || (task.type === 'download' && !looksSuccessful)) {
+            _toastTaskFailure(task, 'crashed', lastOutput);
             _updateTask(task.sessionId, { status: 'crashed' });
             el.dataset.status = 'crashed';
             const badge = el.querySelector('.cookbook-task-status');
@@ -2119,6 +2144,7 @@ async function _reconnectTask(el, task) {
               }
               // Out of auto-retries (or not a download) — surface the error; the
               // card's Retry button stays available to resume manually.
+              _toastTaskFailure(task, 'failed', snapshot);
               badge.textContent = _statusLabel('error', task.type);
               badge.className = 'cookbook-task-status cookbook-task-error';
               _updateTask(task.sessionId, { status: 'error' });
