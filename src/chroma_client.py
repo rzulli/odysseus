@@ -8,6 +8,7 @@ Connects to a ChromaDB instance running as a standalone service.
 import os
 import socket
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ def _port_open(host: str, port: int, timeout: float = None) -> bool:
 
 
 def get_chroma_client():
-    """Get or create the singleton ChromaDB HTTP client.
+    """Get or create the singleton ChromaDB client.
 
     Raises RuntimeError with a clear install hint if the `chromadb` package
     is not installed — it's an optional dependency (RAG + memory vectors).
@@ -48,22 +49,25 @@ def get_chroma_client():
 
     host = os.getenv("CHROMADB_HOST", "localhost")
     port = int(os.getenv("CHROMADB_PORT", "8100"))
+    chroma_path = Path(os.getenv("CHROMADB_PATH", str(Path("data") / "chroma"))).expanduser()
 
-    if not _port_open(host, port):
-        raise RuntimeError(
-            f"ChromaDB is not reachable at {host}:{port}. Start the ChromaDB "
-            f"service (e.g. `docker compose up chromadb`) or set CHROMADB_HOST / "
-            f"CHROMADB_PORT to point at a running instance."
-        )
+    if _port_open(host, port):
+        client = chromadb.HttpClient(host=host, port=port)
+        # Health check before caching — if the port is open but the service isn't
+        # healthy yet (e.g. still starting), don't poison the singleton with a dead
+        # client; leave _client unset so the next call retries.
+        client.heartbeat()
+        _client = client
+        logger.info(f"ChromaDB connected: {host}:{port}")
+        return _client
 
-    client = chromadb.HttpClient(host=host, port=port)
-
-    # Health check before caching — if the port is open but the service isn't
-    # healthy yet (e.g. still starting), don't poison the singleton with a dead
-    # client; leave _client unset so the next call retries.
-    client.heartbeat()
+    # Windows-friendly fallback: use a local persistent Chroma instance when a
+    # standalone HTTP server is not running. This keeps the app usable without a
+    # separate chromadb process and stores vectors under data/chroma.
+    chroma_path.mkdir(parents=True, exist_ok=True)
+    client = chromadb.PersistentClient(path=str(chroma_path))
     _client = client
-    logger.info(f"ChromaDB connected: {host}:{port}")
+    logger.info(f"ChromaDB persistent client initialized at {chroma_path}")
     return _client
 
 

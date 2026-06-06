@@ -461,6 +461,8 @@ def setup_cookbook_routes() -> APIRouter:
             ps_lines = []
             ps_lines.append('$sessionDir = "$env:TEMP\\odysseus-sessions"')
             ps_lines.append('New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null')
+            ps_lines.append('$env:HF_HUB_ENABLE_HF_TRANSFER = "0"')
+            ps_lines.append('$env:HF_HUB_DOWNLOAD_MAX_WORKERS = "4"')
             if req.hf_token:
                 ps_lines.append(f"$env:HF_TOKEN = '{_ps_squote(req.hf_token)}'")
             if req.env_prefix:
@@ -472,17 +474,15 @@ def setup_cookbook_routes() -> APIRouter:
             # Pipe $null to stdin to suppress interactive "update available? [Y/n]" prompt
             ps_lines.append(f'    $null | {hf_cmd}')
             ps_lines.append('  }} else {{')
-            ps_lines.append('    python -c "import huggingface_hub" 2>$null')
+            ps_lines.append('    py -3 -c "import huggingface_hub" 2>$null')
             ps_lines.append('    if ($LASTEXITCODE -eq 0) {{')
             ps_lines.append('      Write-Host "hf CLI not found, using Python huggingface_hub..."')
-            ps_lines.append('      python -m pip install -q hf_transfer 2>$null')
-            ps_lines.append('      $env:HF_HUB_ENABLE_HF_TRANSFER = "1"')
-            ps_lines.append(f"      python -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=8)\"")
+            ps_lines.append('      py -3 -m pip install -q huggingface-hub 2>$null')
+            ps_lines.append(f"      py -3 -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=4)\"")
             ps_lines.append('    }} else {{')
             ps_lines.append('      Write-Host "Installing huggingface-hub..."')
-            ps_lines.append('      python -m pip install -q huggingface-hub hf_transfer')
-            ps_lines.append('      $env:HF_HUB_ENABLE_HF_TRANSFER = "1"')
-            ps_lines.append(f"      python -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=8)\"")
+            ps_lines.append('      py -3 -m pip install -q huggingface-hub')
+            ps_lines.append(f"      py -3 -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=4)\"")
             ps_lines.append('    }}')
             ps_lines.append('  }}')
             ps_lines.append('  if ($LASTEXITCODE -eq 0) {{ Write-Host ""; Write-Host "DOWNLOAD_OK" }}')
@@ -520,6 +520,8 @@ def setup_cookbook_routes() -> APIRouter:
             runner_lines.append("deactivate 2>/dev/null; hash -r")
             if req.hf_token:
                 runner_lines.append(f"export HF_TOKEN='{_bash_squote(req.hf_token)}'")
+            runner_lines.append("export HF_HUB_ENABLE_HF_TRANSFER=0")
+            runner_lines.append("export HF_HUB_DOWNLOAD_MAX_WORKERS=4")
             if req.env_prefix:
                 runner_lines.append(_safe_env_prefix(req.env_prefix))
             else:
@@ -531,12 +533,10 @@ def setup_cookbook_routes() -> APIRouter:
                 )
             # Ensure pip-user scripts (e.g. hf CLI installed via --user) are on PATH
             runner_lines.append('export PATH="$HOME/.local/bin:$PATH"')
-            # Install hf CLI + hf_transfer best-effort so future runs get the fast path.
-            # Use --break-system-packages on PEP-668 systems (Arch, newer Debian) so it doesn't bail.
+            # Install hf CLI best-effort. We intentionally avoid hf_transfer here:
+            # the plain downloader is slower but much more reliable on Windows/low-end
+            # network setups and still resumes from partial files.
             runner_lines.append("command -v hf >/dev/null 2>&1 || pip install --user --break-system-packages -q -U huggingface_hub 2>/dev/null || pip install -q -U huggingface_hub 2>/dev/null")
-            runner_lines.append("python3 -c 'import hf_transfer' 2>/dev/null || pip install --user --break-system-packages -q hf_transfer 2>/dev/null || pip install -q hf_transfer 2>/dev/null")
-            runner_lines.append("python3 -c 'import hf_transfer' 2>/dev/null && export HF_HUB_ENABLE_HF_TRANSFER=1")
-            runner_lines.append("export HF_HUB_DOWNLOAD_MAX_WORKERS=8")
             # Surface whether the HF token actually reached THIS server, so a gated
             # download's "not authorized" failure can be told apart from a missing
             # token (the token is masked — we only print applied / not-set).
@@ -579,14 +579,59 @@ def setup_cookbook_routes() -> APIRouter:
                 lines.append(_safe_env_prefix(req.env_prefix))
             else:
                 lines.append("deactivate 2>/dev/null; hash -r")
+            lines.append("export HF_HUB_ENABLE_HF_TRANSFER=0")
+            lines.append("export HF_HUB_DOWNLOAD_MAX_WORKERS=4")
             # Show whether the HF token reached this run (masked) — tells a gated
             # "not authorized" failure apart from a missing token.
             lines.append(_HF_TOKEN_STATUS_SNIPPET)
             if IS_WINDOWS:
-                # Detached path: no controlling TTY, so skip `< /dev/null`
-                # (handled by Popen stdin=DEVNULL) and don't keep a shell open.
-                lines.append(hf_cmd)
-                lines.append('if [ $? -eq 0 ]; then echo ""; echo "DOWNLOAD_OK"; else echo ""; echo "DOWNLOAD_FAILED (exit $?)"; fi')
+                # Native Windows path: use PowerShell instead of bash/Git Bash.
+                # This avoids the Microsoft Store `python` alias and the fragile
+                # bash wrapper path that was crashing large downloads.
+                ps_lines = []
+                ps_lines.append('$sessionDir = "$env:TEMP\\odysseus-sessions"')
+                ps_lines.append('New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null')
+                ps_lines.append('$env:HF_HUB_ENABLE_HF_TRANSFER = "0"')
+                ps_lines.append('$env:HF_HUB_DOWNLOAD_MAX_WORKERS = "4"')
+                if req.hf_token:
+                    ps_lines.append(f"$env:HF_TOKEN = '{_ps_squote(req.hf_token)}'")
+                if req.env_prefix:
+                    ps_lines.append(_safe_env_prefix(req.env_prefix))
+                ps_lines.append('try {')
+                ps_lines.append('  $hfPath = Get-Command hf -ErrorAction SilentlyContinue')
+                ps_lines.append('  if ($hfPath) {')
+                ps_lines.append(f'    $null | {hf_cmd}')
+                ps_lines.append('  } else {')
+                ps_lines.append('    py -3 -c "import huggingface_hub" 2>$null')
+                ps_lines.append('    if ($LASTEXITCODE -eq 0) {')
+                ps_lines.append('      Write-Host "hf CLI not found, using Python huggingface_hub..."')
+                ps_lines.append('      py -3 -m pip install -q huggingface-hub 2>$null')
+                ps_lines.append(f"      py -3 -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=4)\"")
+                ps_lines.append('    } else {')
+                ps_lines.append('      Write-Host "Installing huggingface-hub..."')
+                ps_lines.append('      py -3 -m pip install -q huggingface-hub')
+                ps_lines.append(f"      py -3 -c \"import os; from huggingface_hub import snapshot_download; snapshot_download('{req.repo_id}'{_dl_pyarg}, max_workers=4)\"")
+                ps_lines.append('    }')
+                ps_lines.append('  }')
+                ps_lines.append('  if ($LASTEXITCODE -eq 0) { Write-Host ""; Write-Host "DOWNLOAD_OK" }')
+                ps_lines.append('  else { Write-Host ""; Write-Host "DOWNLOAD_FAILED (exit $LASTEXITCODE)" }')
+                ps_lines.append('} catch {')
+                ps_lines.append('  Write-Host ""; Write-Host "DOWNLOAD_FAILED ($_)"')
+                ps_lines.append('}')
+                ps_script = TMUX_LOG_DIR / f"{session_id}_local_run.ps1"
+                ps_script.write_text("\r\n".join(ps_lines) + "\r\n", encoding="utf-8")
+                local_log = TMUX_LOG_DIR / f"{session_id}.log"
+                local_pid = TMUX_LOG_DIR / f"{session_id}.pid"
+                launch_ps = (
+                    "$sd = \\\"$env:TEMP\\odysseus-sessions\\\"; "
+                    f"Start-Process powershell -ArgumentList '-ExecutionPolicy','Bypass','-File','{ps_script}' "
+                    f"-RedirectStandardOutput \\\"$sd\\{session_id}.log\\\" "
+                    f"-RedirectStandardError \\\"$sd\\{session_id}.err.log\\\" "
+                    f"-NoNewWindow -PassThru | ForEach-Object {{ $_.Id | Out-File \\\"$sd\\{session_id}.pid\\\" }}"
+                )
+                setup_cmd = (
+                    f'powershell -Command "{launch_ps}"'
+                )
             else:
                 # < /dev/null suppresses interactive "update available? [Y/n]" prompt
                 lines.append(f"{hf_cmd} < /dev/null")
@@ -595,7 +640,9 @@ def setup_cookbook_routes() -> APIRouter:
                 lines.append('exec "${SHELL:-/bin/bash}"')
                 wrapper_script.write_text("\n".join(lines) + "\n", encoding="utf-8")
                 wrapper_script.chmod(0o755)
-            setup_cmd = None if IS_WINDOWS else f"tmux new-session -d -s {session_id} {shlex.quote(str(wrapper_script))}"
+                setup_cmd = None
+            if not IS_WINDOWS:
+                setup_cmd = f"tmux new-session -d -s {session_id} {shlex.quote(str(wrapper_script))}"
 
         logger.info(f"Model download: {req.repo_id} (include={req.include}, session={session_id}, remote={remote})")
         logger.info(f"Download setup_cmd: {setup_cmd}")
@@ -661,8 +708,10 @@ def setup_cookbook_routes() -> APIRouter:
         if host:
             _pf = f"-p {ssh_port} " if ssh_port and ssh_port != "22" else ""
             if platform == "windows":
-                # Windows: use 'python' and pipe via stdin with double-quote wrapping
-                cmd = f'ssh {_pf}{host} "python -" < \'{scan_py}\''
+                # Windows remote hosts often have the Microsoft Store alias for
+                # `python` enabled. Use the current server interpreter on the
+                # local side only; remote Windows still uses its own shell.
+                cmd = f'ssh {_pf}{host} "py -3 -" < \'{scan_py}\''
             else:
                 cmd = f"ssh {_pf}{host} 'python3 -' < '{scan_py}'"
             proc = await asyncio.create_subprocess_shell(
@@ -672,14 +721,10 @@ def setup_cookbook_routes() -> APIRouter:
                 cwd=str(Path.home()),
             )
         else:
-            # LOCAL scan: run the interpreter directly. `python3` isn't a thing on
-            # Windows (it's `python`/`py`), and shell single-quoting of the path
-            # doesn't survive cmd.exe — so resolve the interpreter and exec it
-            # with the script path as an argv element (no shell quoting needed).
-            local_py = (
-                which_tool("python3") or which_tool("python")
-                or which_tool("py") or "python"
-            )
+            # LOCAL scan: use the exact interpreter running this server process.
+            # That avoids Windows' Microsoft Store `python` alias and keeps the
+            # scan aligned with the env/venv Odysseus is actually using.
+            local_py = sys.executable or which_tool("python3") or which_tool("python") or which_tool("py") or "python"
             proc = await asyncio.create_subprocess_exec(
                 local_py, str(scan_py),
                 stdout=asyncio.subprocess.PIPE,
