@@ -218,8 +218,34 @@
   <link rel="modulepreload" href="/static/js/chat.js">
   <link rel="modulepreload" href="/static/js/ui.js">
   <link rel="modulepreload" href="/static/js/sessions.js">
+  <link rel="modulepreload" href="/static/js/projectContext.js">
   <link rel="modulepreload" href="/static/js/projectCockpit.js">
   <link rel="modulepreload" href="/static/js/markdown.js">
+  <script type="importmap" nonce="{{CSP_NONCE}}">
+  {
+    "imports": {
+      "@codemirror/commands": "/static/vendor/codemirror-deps/@codemirror/commands/dist/index.js",
+      "@codemirror/autocomplete": "/static/vendor/codemirror-deps/@codemirror/autocomplete/dist/index.js",
+      "@codemirror/lang-css": "/static/vendor/codemirror-deps/@codemirror/lang-css/dist/index.js",
+      "@codemirror/lang-html": "/static/vendor/codemirror-deps/@codemirror/lang-html/dist/index.js",
+      "@codemirror/lang-javascript": "/static/vendor/codemirror-deps/@codemirror/lang-javascript/dist/index.js",
+      "@codemirror/lang-json": "/static/vendor/codemirror-deps/@codemirror/lang-json/dist/index.js",
+      "@codemirror/lang-markdown": "/static/vendor/codemirror-deps/@codemirror/lang-markdown/dist/index.js",
+      "@codemirror/language": "/static/vendor/codemirror-deps/@codemirror/language/dist/index.js",
+      "@codemirror/lint": "/static/vendor/codemirror-deps/@codemirror/lint/dist/index.js",
+      "@codemirror/search": "/static/vendor/codemirror-deps/@codemirror/search/dist/index.js",
+      "@codemirror/state": "/static/vendor/codemirror-deps/@codemirror/state/dist/index.js",
+      "@codemirror/view": "/static/vendor/codemirror-deps/@codemirror/view/dist/index.js",
+      "@lezer/common": "/static/vendor/codemirror-deps/@lezer/common/dist/index.js",
+      "@lezer/highlight": "/static/vendor/codemirror-deps/@lezer/highlight/dist/index.js",
+      "@lezer/lr": "/static/vendor/codemirror-deps/@lezer/lr/dist/index.js",
+      "@lezer/markdown": "/static/vendor/codemirror-deps/@lezer/markdown/dist/index.js",
+      "crelt": "/static/vendor/codemirror-deps/crelt/index.js",
+      "style-mod": "/static/vendor/codemirror-deps/style-mod/src/style-mod.js",
+      "w3c-keyname": "/static/vendor/codemirror-deps/w3c-keyname/index.js"
+    }
+  }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover" />
 </head>
 <body>
@@ -444,20 +470,41 @@
             <div class="project-cockpit-card-head">
               <div>
                 <h2>Projects</h2>
-                <p>Authorize a repo, then open its Brain, analyze, run the next task, or review the results.</p>
+                <p>Choose a project, then inspect its Brain, runs, and validation evidence.</p>
               </div>
             </div>
-            <div class="project-cockpit-add">
-              <input id="project-path-input" type="text" placeholder="Project path..." />
-              <input id="project-name-input" type="text" placeholder="Display name (optional)" />
-              <select id="project-mode-input">
-                <option value="hobby">Preferred mode: Hobby</option>
-                <option value="professional">Preferred mode: Professional</option>
-              </select>
+            <div class="project-cockpit-add-actions">
+              <button id="project-add-toggle-btn" class="memory-toolbar-btn" type="button">+ Add Project</button>
+              <button id="project-demo-btn" class="memory-toolbar-btn" type="button">Create Demo Project</button>
+            </div>
+            <div id="project-add-panel" class="project-cockpit-add hidden">
+              <div id="project-source-select-host"></div>
+              <div class="project-source-help" id="project-source-help">Clone a repository into the managed projects root.</div>
+              <div class="project-add-fields" data-source-fields="git_clone">
+                <label class="project-field-label" for="project-git-url-input">Git URL</label>
+                <input id="project-git-url-input" type="text" placeholder="https://github.com/user/repo.git" />
+                <label class="project-field-label" for="project-branch-input">Branch</label>
+                <input id="project-branch-input" type="text" placeholder="main" />
+              </div>
+              <div class="project-add-fields hidden" data-source-fields="mounted_folder">
+                <label class="project-field-label" for="project-container-path-input">Container path</label>
+                <input id="project-container-path-input" type="text" placeholder="/app/data/projects/meu-repo" />
+                <label class="project-field-label" for="project-host-path-input">Host path hint</label>
+                <input id="project-host-path-input" type="text" placeholder="C:\\Users\\...\\odysseus-data\\projects\\meu-repo" />
+              </div>
+              <div class="project-add-fields hidden" data-source-fields="demo">
+                <div class="project-source-demo-note">Demo projects are preloaded with a Brain, queue, and smoke-runner validation.</div>
+              </div>
+              <label class="project-field-label" for="project-name-input">Project name</label>
+              <input id="project-name-input" type="text" placeholder="Optional display name" />
+              <div id="project-mode-select-host"></div>
+              <label class="project-check-row">
+                <input id="project-use-existing-input" type="checkbox" />
+                <span>Use existing directory if it already exists</span>
+              </label>
               <div class="project-cockpit-add-actions">
-                <button id="project-add-btn" class="memory-toolbar-btn">Add / Authorize</button>
-                <button id="project-bootstrap-btn" class="memory-toolbar-btn">Create .brain</button>
-                <button id="project-demo-btn" class="memory-toolbar-btn">Create Demo Project</button>
+                <button id="project-add-submit-btn" class="memory-toolbar-btn" type="button">Clone and Add Project</button>
+                <button id="project-add-cancel-btn" class="memory-toolbar-btn" type="button">Cancel</button>
               </div>
             </div>
             <div id="project-list" class="project-list"></div>
@@ -466,27 +513,56 @@
             <div class="project-cockpit-card-head">
               <div>
                 <h2 id="project-detail-title">Select a project</h2>
-                <p id="project-detail-subtitle">Your project Brain, queue, and reviews will appear here.</p>
+                <p id="project-detail-subtitle">Overview, Brain, runs, and intelligence for the selected project appear here.</p>
               </div>
               <div class="project-cockpit-actions">
                 <button id="project-analyze-btn" class="memory-toolbar-btn">Analyze</button>
                 <button id="project-run-next-btn" class="memory-toolbar-btn">Run Next (Smoke Runner)</button>
                 <button id="project-review-btn" class="memory-toolbar-btn">Review</button>
+                <button id="project-refresh-intelligence-btn" class="memory-toolbar-btn">Refresh Intelligence</button>
               </div>
             </div>
-            <div class="project-executor-line" id="project-executor-line">Executor: Smoke Runner</div>
-            <div class="project-runs-panel">
-              <div class="project-runs-head">
-                <h3>Latest Runs</h3>
-                <span class="project-runs-note">Status, action, profile, and mode</span>
-              </div>
-            <div id="project-runs" class="project-runs"></div>
-          </div>
-          <div class="project-brain-tabs" id="project-brain-tabs"></div>
-          <pre id="project-brain-view" class="project-brain-view">Pick a project to inspect its .brain/ files.</pre>
-          <div id="project-evidence" class="project-evidence"></div>
-        </section>
+            <div class="project-project-meta" id="project-project-meta"></div>
+            <div class="project-tab-nav" id="project-tab-nav">
+              <button type="button" class="project-tab-btn active" data-project-tab="overview">Overview</button>
+              <button type="button" class="project-tab-btn" data-project-tab="brain">Brain</button>
+              <button type="button" class="project-tab-btn" data-project-tab="queue">Queue</button>
+              <button type="button" class="project-tab-btn" data-project-tab="runs">Runs</button>
+              <button type="button" class="project-tab-btn" data-project-tab="intelligence">Intelligence</button>
+            </div>
+            <div class="project-tab-panels">
+              <section id="project-overview-panel" class="project-tab-panel"></section>
+              <section id="project-brain-panel" class="project-tab-panel hidden"></section>
+              <section id="project-queue-panel" class="project-tab-panel hidden"></section>
+              <section id="project-runs-panel" class="project-tab-panel hidden"></section>
+              <section id="project-intelligence-panel" class="project-tab-panel hidden"></section>
+            </div>
+          </section>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <div id="project-evidence-modal" class="modal hidden">
+    <div class="modal-content project-detail-modal project-evidence-modal" style="background:var(--bg)">
+      <div class="modal-header">
+        <h4>Evidence</h4>
+        <button class="close-btn" id="close-project-evidence-modal" aria-label="Close evidence">✖</button>
+      </div>
+      <div class="modal-body project-detail-modal-body">
+        <div id="project-evidence-modal-body" class="project-detail-modal-body-inner"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="project-review-modal" class="modal hidden">
+    <div class="modal-content project-detail-modal project-review-modal" style="background:var(--bg)">
+      <div class="modal-header">
+        <h4>Review</h4>
+        <button class="close-btn" id="close-project-review-modal" aria-label="Close review">✖</button>
+      </div>
+      <div class="modal-body project-detail-modal-body">
+        <div id="project-review-modal-body" class="project-detail-modal-body-inner"></div>
       </div>
     </div>
   </div>
@@ -1259,6 +1335,9 @@
 
 
   </main>
+  <section id="project-workspace-view" class="project-workspace-view hidden" hidden aria-label="Project workspace">
+    <div id="project-workspace-root" class="project-workspace-root"></div>
+  </section>
   <button id="scroll-bottom-btn" class="scroll-nav-btn" title="Scroll to bottom">▼</button>
   <script nonce="{{CSP_NONCE}}">
   (function(){
@@ -2306,6 +2385,7 @@
 <script type="module" src="/static/js/tts-ai.js"></script>
 <script type="module" src="/static/js/document.js"></script>
 <script type="module" src="/static/js/gallery.js"></script>
+<script type="module" src="/static/js/projectContext.js"></script>
 <script type="module" src="/static/js/projectCockpit.js"></script>
 <script type="module" src="/static/js/chatRenderer.js"></script>
 <script type="module" src="/static/js/codeRunner.js"></script>
