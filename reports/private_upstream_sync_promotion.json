@@ -1,0 +1,84 @@
+{
+  "status": "YELLOW",
+  "checkout": {
+    "root": "C:\\Users\\Jabuticaba\\Documents\\odysseus",
+    "branch": "feat/project-cockpit-brain",
+    "head": "d35bd48",
+    "worktree": "mixed; existing user and generated changes remain outside this audit"
+  },
+  "classification": {
+    "scoped": [
+      "static/js/projectCockpitComponents.js",
+      "static/js/projectCockpit.js",
+      "tests/test_project_cockpit.py",
+      "tests/chatRendererCodexWidget.test.mjs",
+      "tests/projectCockpitEvidenceWindow.test.mjs",
+      "tests/conftest.py",
+      "conftest.py"
+    ],
+    "unrelated": [
+      "the large set of modified application, route, source, and documentation files shown by git status",
+      "the existing dirty files in static/js/components, routes, src, docs, tests, app.py, README.md, Dockerfile, and the deployment files"
+    ],
+    "transient": [
+      ".playwright-cli/*",
+      ".pytest-base/*",
+      ".pytest-tmp/*",
+      "test-results/*",
+      "codex_uvicorn.err.txt",
+      "codex_uvicorn.out.txt",
+      "static/__dev_probe.txt",
+      ".inbox/*"
+    ]
+  },
+  "changes": [
+    {
+      "path": "static/js/projectCockpitComponents.js",
+      "summary": "Added runValidationLabel() and runValidationDetail(); runCard() now uses the shared validation label"
+    },
+    {
+      "path": "static/js/projectCockpit.js",
+      "summary": "Evidence modal now shows validation label and validation detail rows; run list reuses the shared helper"
+    },
+    {
+      "path": "tests/test_project_cockpit.py",
+      "summary": "Kept the demo analyze expectation aligned with the current not_applicable contract"
+    },
+    {
+      "path": "tests/chatRendererCodexWidget.test.mjs",
+      "summary": "Rebased snapshot assertions onto current Codex/chat contracts"
+    },
+    {
+      "path": "tests/projectCockpitEvidenceWindow.test.mjs",
+      "summary": "Rebased evidence-window assertions onto current cockpit and validation contracts"
+    },
+    {
+      "path": "tests/conftest.py",
+      "summary": "Removed SQLAlchemy from the optional stub/probe list so the real installed package is used unconditionally"
+    },
+    {
+      "path": "conftest.py",
+      "summary": "Switched pytest temp root to workspace-local .pytest-tmp/pytest-<pid> by default"
+    }
+  ],
+  "validation": {
+    "passed": [
+      "python -m pytest --collect-only tests/test_project_cockpit.py -q",
+      "python -m pytest -q tests/test_project_cockpit.py",
+      "python -m compileall -q src routes",
+      "node --check static/js/chatRenderer.js",
+      "node --check static/js/projectCockpit.js",
+      "node --test tests/chatRendererCodexWidget.test.mjs tests/projectCockpitEvidenceWindow.test.mjs tests/projectCockpitBrain.test.mjs"
+    ],
+    "blocked": [],
+    "notes": [
+      "Initial pytest collection timed out while tests/conftest.py probed sqlalchemy with importlib.util.find_spec(), which descended into platform/WMI work",
+      "A second harness blocker surfaced from a fixed C:\\tmp temp root; moving pytest temp files into workspace-local .pytest-tmp resolved the PermissionError"
+    ]
+  },
+  "promotion": {
+    "performed": false,
+    "push_performed": false
+  },
+  "decision": "Do not promote yet. The diagnostics are complete and the cockpit suite now passes, but promotion was intentionally deferred per instruction."
+}

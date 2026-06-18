@@ -16,10 +16,10 @@ def _has_module(mod_name: str) -> bool:
 
 # Stub optional dependencies only when they are not installed. Do not replace
 # real FastAPI/Starlette/Pydantic modules: route tests import their subpackages.
+# SQLAlchemy is a required dependency for this test suite, so it is intentionally
+# left real instead of being probed/stubbed here.
 for mod_name in [
-    "sqlalchemy", "sqlalchemy.orm", "sqlalchemy.types", "sqlalchemy.ext", "sqlalchemy.ext.declarative",
-    "sqlalchemy.ext.hybrid", "sqlalchemy.sql", "sqlalchemy.sql.expression",
-    "sqlalchemy.sql.sqltypes", "bcrypt", "pyotp",
+    "bcrypt", "pyotp",
     "httpx", "fastapi", "fastapi.responses", "fastapi.routing",
     "starlette", "starlette.responses", "starlette.middleware", "starlette.middleware.base",
     "pydantic",
