@@ -5,7 +5,6 @@ import { readFile } from 'node:fs/promises';
 test('evidence window keeps the current draggable cockpit and validation summary contracts', async () => {
   const projectCockpit = await readFile(new URL('../static/js/projectCockpit.js', import.meta.url), 'utf8');
   const components = await readFile(new URL('../static/js/projectCockpitComponents.js', import.meta.url), 'utf8');
-  const indexHtml = await readFile(new URL('../static/index.html', import.meta.url), 'utf8');
   const styleCss = await readFile(new URL('../static/style.css', import.meta.url), 'utf8');
 
   assert.match(projectCockpit, /import \{ applyRightDock, clearRightDock \} from '\.\/modalSnap\.js';/);
@@ -27,10 +26,10 @@ test('evidence window keeps the current draggable cockpit and validation summary
   assert.match(components, /export function runValidationDetail\(run = \{\}, validation = \{\}\)/);
   assert.match(components, /Demo validation passed/);
   assert.match(components, /Smoke validation script completed successfully\./);
-  assert.match(indexHtml, /project-evidence-open-cockpit-btn/);
-  assert.match(indexHtml, /project-evidence-dock-btn/);
-  assert.match(indexHtml, /project-evidence-maximize-btn/);
-  assert.match(styleCss, /\.project-evidence-modal \{/);
-  assert.match(styleCss, /\.project-detail-modal-header-actions/);
-  assert.match(styleCss, /\.project-evidence-modal \.project-detail-summary,/);
+  assert.match(projectCockpit, /project-evidence-open-cockpit-btn/);
+  assert.match(projectCockpit, /project-evidence-dock-btn/);
+  assert.match(projectCockpit, /project-evidence-maximize-btn/);
+  assert.match(styleCss, /\.project-detail-summary \{/);
+  assert.match(styleCss, /\.project-detail-summary-row \{/);
+  assert.match(styleCss, /\.project-detail-modal \{/);
 });

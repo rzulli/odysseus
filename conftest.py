@@ -8,6 +8,15 @@ from pathlib import Path
 
 import pytest
 
+os.environ.setdefault(
+    "ODYSSEUS_DATA_DIR",
+    str(Path(tempfile.gettempdir()) / "odysseus-data" / f"pytest-{os.getpid()}"),
+)
+os.environ.setdefault(
+    "ODYSSEUS_PYTEST_TMP",
+    str(Path(tempfile.gettempdir()) / "odysseus-pytest" / f"pytest-{os.getpid()}"),
+)
+
 import src.project_registry as project_registry
 
 

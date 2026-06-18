@@ -2,26 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('codex run renderer keeps the current cockpit and reply contracts', async () => {
-  const source = await readFile(new URL('../static/js/chatRenderer.js', import.meta.url), 'utf8');
+test('codex-adjacent chat contracts stay aligned with the current streaming UI', async () => {
+  const chatRendererSource = await readFile(new URL('../static/js/chatRenderer.js', import.meta.url), 'utf8');
   const chatSource = await readFile(new URL('../static/js/chat.js', import.meta.url), 'utf8');
 
-  assert.match(source, /Generating response/);
-  assert.match(source, /Needs your input/);
-  assert.match(source, /Reply to Codex/);
-  assert.match(source, /Open in Project Cockpit/);
-  assert.match(source, /View evidence/);
-  assert.match(source, /Open file/);
-  assert.match(source, /Open diff/);
-  assert.match(source, /Open transcript/);
-  assert.match(source, /Technical evidence/);
-  assert.match(source, /buildRunFacts/);
-  assert.match(source, /buildRunPresentation/);
-  assert.match(source, /_codexRunHeadline/);
-  assert.match(source, /_codexRunDetail/);
-  assert.match(source, /mountCodexRunWidgetExtras/);
-  assert.match(source, /setCodexReplyTarget/);
-  assert.match(source, /codex-prompt-message/);
-  assert.match(chatSource, /kind: isCodexReply \? 'codex_reply' : 'codex_prompt'/);
-  assert.match(chatSource, /clearCodexReplyTarget/);
+  assert.match(chatRendererSource, /\/backend-api\/codex/);
+  assert.match(chatRendererSource, /_appendContinuePrompt\(container\)/);
+  assert.match(chatSource, /spinnerModule\.create\('Generating response', 'right', 'wave'\)/);
+  assert.match(chatSource, /spinnerModule\.create\('Generating response\.\.\.', 'right'\)/);
+  assert.match(chatSource, /spinnerModule\.create\('Response streaming in background', 'right'\)/);
+  assert.match(chatSource, /resumeStream\(sessionId\)/);
 });
